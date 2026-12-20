@@ -900,3 +900,19 @@ msgstr "Actualizar y reiniciar"
 #: ui/update-dialog.slint:112
 msgid "Could not check for updates: {}"
 msgstr "No se pudo comprobar si hay actualizaciones: {}"
+
+#: ui/state.slint
+msgid "Vegetarian"
+msgstr "Vegetariano"
+
+#: ui/state.slint
+msgid "Vegan"
+msgstr "Vegano"
+
+#: ui/content-panel.slint
+msgid "Diet"
+msgstr "Dieta"
+
+#: ui/design-panel.slint
+msgid "Vegetarian and vegan icons"
+msgstr "Iconos de vegetariano y vegano"

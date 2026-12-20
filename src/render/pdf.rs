@@ -8,11 +8,11 @@ use krilla::image::Image;
 use krilla::metadata::Metadata;
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
-use krilla::paint::{Fill, LineCap, Stroke, StrokeDash};
+use krilla::paint::{Fill, LineCap, LineJoin, Stroke, StrokeDash};
 use krilla::surface::Surface;
 use krilla::text::{GlyphId, KrillaGlyph};
 
-use crate::domain::Rgb;
+use crate::domain::{PathCmd, Rgb};
 use crate::layout::{DrawOp, PageLayout, RoleFonts, TextShaper};
 
 /// Kappa for approximating a quarter circle with a cubic Bézier.
@@ -152,6 +152,45 @@ fn draw_op(surface: &mut Surface, op: &DrawOp, ctx: &PdfContext) {
             surface.push_transform(&Transform::from_translate(*x, *y));
             surface.draw_image(image.clone(), size);
             surface.pop();
+        }
+        DrawOp::Path {
+            commands,
+            color,
+            stroke,
+        } => {
+            let mut b = PathBuilder::new();
+            for cmd in commands {
+                match *cmd {
+                    PathCmd::MoveTo(x, y) => b.move_to(x, y),
+                    PathCmd::LineTo(x, y) => b.line_to(x, y),
+                    PathCmd::CubicTo(x1, y1, x2, y2, x, y) => b.cubic_to(x1, y1, x2, y2, x, y),
+                    PathCmd::Close => b.close(),
+                }
+            }
+            let Some(path) = b.finish() else { return };
+            match stroke {
+                Some(width) => {
+                    surface.set_fill(None);
+                    surface.set_stroke(Some(Stroke {
+                        paint: paint(*color),
+                        width: *width,
+                        line_cap: LineCap::Round,
+                        line_join: LineJoin::Round,
+                        opacity: NormalizedF32::ONE,
+                        ..Stroke::default()
+                    }));
+                    surface.draw_path(&path);
+                    surface.set_stroke(None);
+                }
+                None => {
+                    surface.set_stroke(None);
+                    surface.set_fill(Some(Fill {
+                        paint: paint(*color),
+                        ..Fill::default()
+                    }));
+                    surface.draw_path(&path);
+                }
+            }
         }
     }
 }

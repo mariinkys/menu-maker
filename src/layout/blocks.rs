@@ -4,9 +4,11 @@
 
 use std::collections::BTreeSet;
 
+use crate::domain::diet::ICON_BOX;
 use crate::domain::price::format_price;
 use crate::domain::{
-    Allergen, AllergenDisplay, HAlign, MM_TO_PT, MenuDocument, Product, Rgb, Section, TextRole,
+    Allergen, AllergenDisplay, Diet, HAlign, IconPaint, MM_TO_PT, MenuDocument, Product, Rgb,
+    Section, TextRole,
 };
 use crate::fonts::LoadedFont;
 
@@ -38,6 +40,12 @@ enum Segment {
         gap: f32,
         center_dy: f32,
     },
+    /// Vegetarian / vegan icon: a coloured disc with a drawn symbol.
+    DietIcon {
+        diet: Diet,
+        diameter: f32,
+        center_dy: f32,
+    },
     Space(f32),
 }
 
@@ -58,6 +66,7 @@ impl Segment {
                     n * diameter + (n - 1.0) * gap
                 }
             }
+            Segment::DietIcon { diameter, .. } => *diameter,
             Segment::Space(w) => *w,
         }
     }
@@ -206,6 +215,20 @@ impl<'a> BlockBuilder<'a> {
                     }
                     cursor -= gap;
                 }
+                Segment::DietIcon {
+                    diet,
+                    diameter,
+                    center_dy,
+                } => {
+                    self.emit_diet_icon(
+                        *diet,
+                        cursor + diameter / 2.0,
+                        baseline + center_dy,
+                        *diameter,
+                        ops,
+                    );
+                    cursor += diameter;
+                }
                 Segment::Space(w) => cursor += w,
             }
         }
@@ -232,6 +255,50 @@ impl<'a> BlockBuilder<'a> {
             tracking: 0.0,
             color: Rgb(255, 255, 255),
         });
+    }
+
+    /// Inline diet icon, sized like an allergen badge and centred on the
+    /// cap height of the line it sits on.
+    fn diet_segment(&self, diet: Diet, line_role: TextRole, line_size: f32) -> Segment {
+        let diameter = self.size(TextRole::Description) * 1.2;
+        let cap = self.font(line_role).cap_height * line_size;
+        Segment::DietIcon {
+            diet,
+            diameter,
+            center_dy: -cap / 2.0,
+        }
+    }
+
+    /// Draws a diet icon: a disc in the diet colour with the icon shapes
+    /// from [`Diet::icon`] scaled onto it.
+    fn emit_diet_icon(&self, diet: Diet, cx: f32, cy: f32, diameter: f32, ops: &mut Vec<DrawOp>) {
+        let ground = diet.color();
+        ops.push(DrawOp::Circle {
+            cx,
+            cy,
+            r: diameter / 2.0,
+            color: ground,
+        });
+        let unit = diameter / ICON_BOX;
+        let half = ICON_BOX / 2.0;
+        for shape in diet.icon() {
+            ops.push(DrawOp::Path {
+                commands: shape
+                    .path
+                    .iter()
+                    .map(|c| c.map(|x, y| (cx + (x - half) * unit, cy + (y - half) * unit)))
+                    .collect(),
+                color: if shape.cut {
+                    ground
+                } else {
+                    Rgb(255, 255, 255)
+                },
+                stroke: match shape.paint {
+                    IconPaint::Fill => None,
+                    IconPaint::Stroke(w) => Some(w * unit),
+                },
+            });
+        }
     }
 
     /// Inline allergen marker for a dish, according to the display mode.
@@ -500,7 +567,22 @@ impl<'a> BlockBuilder<'a> {
 
         let price = format_price(&product.price, &style.prices);
         let badges = self.allergen_segment(&product.allergens, TextRole::Product, name_size);
+        let diet_icon = product
+            .diet
+            .filter(|_| style.show_diet_icons)
+            .map(|d| self.diet_segment(d, TextRole::Product, name_size));
         let badge_gap = name_size * 0.4;
+        // The diet icon leads the name. Left-aligned, it hangs in the margin
+        // so every dish name starts at the same x; otherwise it sits inline
+        // and the name wraps in the room left after it.
+        let (inline_icon, hanging_icon) = if align == HAlign::Left {
+            (None, diet_icon)
+        } else {
+            (diet_icon, None)
+        };
+        let icon_room = inline_icon
+            .as_ref()
+            .map_or(0.0, |icon| icon.width() + badge_gap);
         let name = product.name.trim();
 
         let mut ops = Vec::new();
@@ -524,7 +606,13 @@ impl<'a> BlockBuilder<'a> {
             text_width = (width - price_w - gutter).max(width * 0.4);
 
             let mut lines: Vec<Line> = self
-                .wrap(name, TextRole::Product, name_size, 0.0, text_width)
+                .wrap(
+                    name,
+                    TextRole::Product,
+                    name_size,
+                    0.0,
+                    text_width - icon_room,
+                )
                 .into_iter()
                 .map(|t| Line {
                     segments: vec![self.text_segment(
@@ -539,6 +627,7 @@ impl<'a> BlockBuilder<'a> {
             if lines.is_empty() {
                 lines.push(Line::default());
             }
+            prepend_inline(&mut lines, inline_icon, badge_gap);
             attach_inline(&mut lines, badges, badge_gap, text_width);
 
             for (i, line) in lines.iter().enumerate() {
@@ -577,7 +666,7 @@ impl<'a> BlockBuilder<'a> {
         } else {
             text_width = width;
             let mut lines: Vec<Line> = self
-                .wrap(name, TextRole::Product, name_size, 0.0, width)
+                .wrap(name, TextRole::Product, name_size, 0.0, width - icon_room)
                 .into_iter()
                 .map(|t| Line {
                     segments: vec![self.text_segment(
@@ -594,6 +683,7 @@ impl<'a> BlockBuilder<'a> {
             }
             let price_seg = price
                 .map(|p| self.text_segment(&p, TextRole::Price, price_size, 0.0, palette.accent));
+            prepend_inline(&mut lines, inline_icon, badge_gap);
             attach_inline(&mut lines, price_seg, name_size * 0.7, width);
             attach_inline(&mut lines, badges, badge_gap, width);
             for line in &lines {
@@ -601,6 +691,21 @@ impl<'a> BlockBuilder<'a> {
                 self.emit_line(line, 0.0, width, align, baseline, &mut ops);
                 y += name_lh;
             }
+        }
+
+        if let Some(icon) = hanging_icon {
+            let w = icon.width();
+            let baseline = self.baseline_in_line(TextRole::Product, name_size, name_lh);
+            self.emit_line(
+                &Line {
+                    segments: vec![icon],
+                },
+                -(w + badge_gap),
+                w,
+                HAlign::Left,
+                baseline,
+                &mut ops,
+            );
         }
 
         let description = product.description.trim();
@@ -649,13 +754,35 @@ impl<'a> BlockBuilder<'a> {
         let mut ops = Vec::new();
         let mut y = 0.0;
 
-        let used = self.doc.used_allergens();
-        if style.show_allergen_legend
-            && style.allergens != AllergenDisplay::Hidden
-            && !used.is_empty()
-        {
+        let used = if style.allergens == AllergenDisplay::Hidden {
+            Default::default()
+        } else {
+            self.doc.used_allergens()
+        };
+        let diets = if style.show_diet_icons {
+            self.doc.used_diets()
+        } else {
+            Default::default()
+        };
+        if style.show_allergen_legend && !(used.is_empty() && diets.is_empty()) {
             let item_gap = size * 1.6;
             let mut items: Vec<Line> = Vec::new();
+            // Diet labels first: they are few and apply to whole dishes.
+            for diet in &diets {
+                items.push(Line {
+                    segments: vec![
+                        self.diet_segment(*diet, TextRole::Legend, size),
+                        Segment::Space(size * 0.35),
+                        self.text_segment(
+                            diet.label(style.legend_language),
+                            TextRole::Legend,
+                            size,
+                            0.0,
+                            palette.muted,
+                        ),
+                    ],
+                });
+            }
             for allergen in &used {
                 let marker = match style.allergens {
                     AllergenDisplay::Badges => {
@@ -765,6 +892,18 @@ fn pack_rows(items: &[Line], gap: f32, width: f32) -> Vec<Line> {
         rows.push(current);
     }
     rows
+}
+
+/// Puts `segment` at the start of the first line, followed by `gap`.
+fn prepend_inline(lines: &mut [Line], segment: Option<Segment>, gap: f32) {
+    let (Some(segment), Some(first)) = (segment, lines.first_mut()) else {
+        return;
+    };
+    if first.segments.is_empty() {
+        first.segments.push(segment);
+    } else {
+        first.segments.splice(0..0, [segment, Segment::Space(gap)]);
+    }
 }
 
 /// Appends `segment` to the last line when it fits, otherwise on a new line.

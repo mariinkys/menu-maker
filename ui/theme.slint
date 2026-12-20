@@ -1,5 +1,7 @@
 // Visual theme and small reusable widgets.
 
+import { DietShape } from "state.slint";
+
 export global Theme {
     // Set from Rust (app settings).
     in-out property <bool> dark: false;
@@ -23,6 +25,9 @@ export global Theme {
     out property <color> chip: self.dark ? #2B2623 : #F4F0EC;
     out property <color> success: self.dark ? #6CC48F : #2E7D4F;
     out property <color> success-soft: self.dark ? #1F3A2A : #E3F1E8;
+    // Vegetarian / vegan labels (same green as the printed icons).
+    out property <color> diet: self.dark ? #3F8F55 : #1F6B3A;
+    out property <color> on-diet: #FFFFFF;
     out property <color> danger: self.dark ? #F2827A : #B3261E;
     out property <color> danger-soft: self.dark ? #47201D : #FBE3E1;
     out property <color> info: self.dark ? #8FB3DE : #1F3A5F;
@@ -171,6 +176,76 @@ export component AllergenChip inherits Rectangle {
         Text {
             text: root.label;
             color: root.checked ? Theme.on-brand : Theme.text;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+// Diet symbol (leaf / sprout) on a disc.
+export component DietIcon inherits Rectangle {
+    in property <[DietShape]> shapes;
+    in property <length> size: 18px;
+    in property <color> ground: Theme.diet;
+    in property <color> ink: Theme.on-diet;
+
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: root.ground;
+
+    for shape in root.shapes: Path {
+        x: 0;
+        y: 0;
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: shape.path;
+        fill: shape.stroke > 0 ? transparent : shape.cut ? root.ground : root.ink;
+        stroke: shape.stroke > 0 ? (shape.cut ? root.ground : root.ink) : transparent;
+        stroke-width: shape.stroke * root.size / 24;
+        stroke-line-cap: round;
+    }
+}
+
+// Green toggle chip for a diet label (vegetarian / vegan).
+export component DietChip inherits Rectangle {
+    in property <[DietShape]> shapes;
+    in property <string> label;
+    in property <bool> checked;
+    callback toggled();
+
+    height: 26px;
+    min-width: row.preferred-width;
+    border-radius: 13px;
+    background: root.checked ? Theme.diet : touch.has-hover ? Theme.hover : Theme.chip;
+    border-width: 1px;
+    border-color: root.checked ? Theme.diet : Theme.border;
+
+    row := HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 9px;
+        spacing: 5px;
+        VerticalLayout {
+            alignment: center;
+            DietIcon {
+                shapes: root.shapes;
+                size: 18px;
+                ground: root.checked ? Theme.on-diet : Theme.diet;
+                ink: root.checked ? Theme.diet : Theme.on-diet;
+            }
+        }
+        Text {
+            text: root.label;
+            color: root.checked ? Theme.on-diet : Theme.text;
             font-size: 11px;
             vertical-alignment: center;
         }

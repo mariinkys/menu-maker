@@ -409,6 +409,11 @@ export component DesignPanel inherits Rectangle {
                     }
                 }
                 CheckBox {
+                    text: @tr("Vegetarian and vegan icons");
+                    checked <=> DesignState.show-diet-icons;
+                    toggled => { Actions.design-changed(); }
+                }
+                CheckBox {
                     text: @tr("Allergen legend at the bottom of the menu");
                     checked <=> DesignState.show-legend;
                     toggled => { Actions.design-changed(); }
