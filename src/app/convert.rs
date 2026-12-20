@@ -5,17 +5,19 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
+use menu_core::domain::diet::svg_path;
 use menu_core::domain::price::format_price;
 use menu_core::domain::{
-    Allergen, AllergenDisplay, FontSpec, HAlign, Language, LogoSource, MenuDocument, MenuStyle,
-    Orientation, PaperSize, Rgb, Typography,
+    Allergen, AllergenDisplay, Diet, FontSpec, HAlign, IconPaint, Language, LogoSource,
+    MenuDocument, MenuStyle, Orientation, PaperSize, Rgb, Typography,
 };
 use menu_core::fonts::FontCatalog;
 use menu_core::storage::{PresetKind, PresetSummary};
 
 use super::editor::EditorState;
 use crate::{
-    DesignState, FontRow, MainWindow, MenuState, PresetRow, ProductRow, SectionRow, Strings,
+    DesignState, DietIconRow, DietShape, FontRow, MainWindow, MenuState, PresetRow, ProductRow,
+    SectionRow, Strings,
 };
 
 /// Font rows of the "Typography" card, in display order (names for logs;
@@ -123,6 +125,7 @@ pub fn sections_model(state: &EditorState) -> ModelRc<SectionRow> {
                             .map(|a| a.number() as i32)
                             .collect::<Vec<_>>(),
                     )),
+                    diet: p.diet.map_or(-1, |d| d.index() as i32),
                     expanded: state.product_open(si, pi),
                 })
                 .collect();
@@ -132,6 +135,29 @@ pub fn sections_model(state: &EditorState) -> ModelRc<SectionRow> {
                 products: ModelRc::new(VecModel::from(products)),
                 expanded: state.section_open(si),
             }
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
+}
+
+/// Diet icon shapes for the editor, in the order of `Diet::ALL`.
+pub fn diet_icons() -> ModelRc<DietIconRow> {
+    let rows: Vec<DietIconRow> = Diet::ALL
+        .iter()
+        .map(|diet| DietIconRow {
+            shapes: ModelRc::new(VecModel::from(
+                diet.icon()
+                    .iter()
+                    .map(|shape| DietShape {
+                        path: svg_path(shape.path).into(),
+                        stroke: match shape.paint {
+                            IconPaint::Fill => 0.0,
+                            IconPaint::Stroke(w) => w,
+                        },
+                        cut: shape.cut,
+                    })
+                    .collect::<Vec<_>>(),
+            )),
         })
         .collect();
     ModelRc::new(VecModel::from(rows))
@@ -264,6 +290,7 @@ pub fn apply_design(ui: &MainWindow, style: &MenuStyle, catalog: &FontCatalog) {
             .unwrap_or(0) as i32,
     );
     d.set_show_legend(style.show_allergen_legend);
+    d.set_show_diet_icons(style.show_diet_icons);
     d.set_legend_language(style.legend_language.index() as i32);
 }
 
@@ -336,6 +363,7 @@ pub fn read_design(ui: &MainWindow, style: &mut MenuStyle) {
         .copied()
         .unwrap_or_default();
     style.show_allergen_legend = d.get_show_legend();
+    style.show_diet_icons = d.get_show_diet_icons();
     style.legend_language = Language::from_index(d.get_legend_language().max(0) as usize);
 }
 

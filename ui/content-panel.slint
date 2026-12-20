@@ -1,7 +1,7 @@
 // "Content" tab: header texts, logo, sections and dishes.
 
 import { LineEdit, TextEdit, ComboBox, Button, ScrollView } from "std-widgets.slint";
-import { Theme, IconButton, AllergenChip, MiniBadge, FieldLabel, Card, PrimaryButton } from "theme.slint";
+import { Theme, IconButton, AllergenChip, DietChip, DietIcon, MiniBadge, FieldLabel, Card, PrimaryButton } from "theme.slint";
 import { MenuState, Catalog, Actions, ProductRow, SectionRow } from "state.slint";
 
 component AllergenRow inherits HorizontalLayout {
@@ -55,6 +55,10 @@ component ProductEditor inherits Rectangle {
                     IconButton {
                         icon: root.product.expanded ? "down" : "right";
                         clicked => { Actions.product-toggle(root.section-index, root.product-index); }
+                    }
+                    if root.product.diet >= 0: VerticalLayout {
+                        alignment: center;
+                        DietIcon { shapes: Catalog.diet-icons[root.product.diet].shapes; size: 16px; }
                     }
                     Text {
                         text: root.live-name == "" ? @tr("(unnamed dish)") : root.live-name;
@@ -140,6 +144,18 @@ component ProductEditor inherits Rectangle {
                 height: 54px;
                 font-size: 13px;
                 edited(t) => { Actions.product-edit(root.section-index, root.product-index, "description", t); }
+            }
+
+            FieldLabel { text: @tr("Diet"); }
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                for label[di] in Catalog.diet-labels: DietChip {
+                    shapes: Catalog.diet-icons[di].shapes;
+                    label: label;
+                    checked: root.product.diet == di;
+                    toggled => { Actions.diet-toggle(root.section-index, root.product-index, di); }
+                }
             }
 
             FieldLabel { text: @tr("Allergens"); }

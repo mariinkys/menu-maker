@@ -12,7 +12,23 @@ export struct ProductRow {
     allergens: [bool],
     // Numbers of the allergens present, for the compact summary.
     allergen-numbers: [int],
+    // Diet label index (0 = vegetarian, 1 = vegan), -1 when none.
+    diet: int,
     expanded: bool,
+}
+
+// One shape of a diet icon, in a 24 × 24 box (see `Diet::icon` in Rust).
+export struct DietShape {
+    // SVG path data.
+    path: string,
+    // Stroke width in box units; 0 = filled shape.
+    stroke: float,
+    // Painted in the background colour, to carve details out of the symbol.
+    cut: bool,
+}
+
+export struct DietIconRow {
+    shapes: [DietShape],
 }
 
 export struct SectionRow {
@@ -43,6 +59,10 @@ export global Catalog {
         @tr("Gluten"), @tr("Crustaceans"), @tr("Eggs"), @tr("Fish"), @tr("Peanuts"), @tr("Soy"), @tr("Milk"),
         @tr("Tree nuts"), @tr("Celery"), @tr("Mustard"), @tr("Sesame"), @tr("Sulphites"), @tr("Lupin"), @tr("Molluscs"),
     ];
+    // Diet labels for the editor chips, in the order of `Diet::ALL`.
+    out property <[string]> diet-labels: [@tr("Vegetarian"), @tr("Vegan")];
+    // Diet icon shapes, set from Rust so the editor and the PDF share one drawing.
+    in property <[DietIconRow]> diet-icons;
     in property <[string]> paper-sizes: [@tr("A4 (210 × 297 mm)"), @tr("A5 (148 × 210 mm)"), @tr("A3 (297 × 420 mm)"), @tr("US Letter (8.5 × 11 in)"), @tr("US Legal (8.5 × 14 in)"), @tr("Custom")];
 }
 
@@ -99,6 +119,7 @@ export global DesignState {
     in-out property <bool> dot-leaders;
     in-out property <int> allergen-mode;
     in-out property <bool> show-legend;
+    in-out property <bool> show-diet-icons;
     // 0 = español, 1 = English (printed legend)
     in-out property <int> legend-language;
 }
@@ -205,6 +226,7 @@ export global Actions {
     // Returns the formatted price label when the price field changes.
     callback product-edit(int, int, string, string) -> string;
     callback allergen-toggle(int, int, int);
+    callback diet-toggle(int, int, int);
     // Design
     callback design-changed();
     callback font-changed(int, int, int, bool, bool);

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::allergen::Allergen;
+use super::diet::Diet;
 use super::style::MenuStyle;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -48,6 +49,8 @@ pub struct Product {
     /// Free text; numbers are formatted as prices (see `domain::price`).
     pub price: String,
     pub allergens: BTreeSet<Allergen>,
+    /// Vegetarian / vegan label; `None` for dishes without one.
+    pub diet: Option<Diet>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -170,6 +173,28 @@ impl MenuDocument {
         true
     }
 
+    /// Sets `diet` on a dish, or clears it when the dish already has it.
+    pub fn toggle_diet(&mut self, section: usize, product: usize, diet: Diet) -> bool {
+        let Some(p) = self.product_mut(section, product) else {
+            return false;
+        };
+        p.diet = if p.diet == Some(diet) {
+            None
+        } else {
+            Some(diet)
+        };
+        true
+    }
+
+    /// Diet labels present on at least one dish, in legend order.
+    pub fn used_diets(&self) -> BTreeSet<Diet> {
+        self.sections
+            .iter()
+            .flat_map(|s| s.products.iter())
+            .filter_map(|p| p.diet)
+            .collect()
+    }
+
     /// Allergens present on at least one dish, in official order.
     pub fn used_allergens(&self) -> BTreeSet<Allergen> {
         self.sections
@@ -188,6 +213,13 @@ impl MenuDocument {
                 description: description.into(),
                 price: price.into(),
                 allergens: allergens.iter().copied().collect(),
+                diet: None,
+            }
+        }
+        fn with_diet(product: Product, diet: Diet) -> Product {
+            Product {
+                diet: Some(diet),
+                ..product
             }
         }
         let sections = vec![
@@ -207,11 +239,14 @@ impl MenuDocument {
                         "6,50",
                         &[Eggs],
                     ),
-                    p(
-                        "Pan de cristal con tomate",
-                        "Tomate rallado, aceite de oliva virgen extra y sal en escamas",
-                        "4",
-                        &[Gluten],
+                    with_diet(
+                        p(
+                            "Pan de cristal con tomate",
+                            "Tomate rallado, aceite de oliva virgen extra y sal en escamas",
+                            "4",
+                            &[Gluten],
+                        ),
+                        Diet::Vegan,
                     ),
                     p(
                         "Mejillones al vapor",
@@ -225,17 +260,23 @@ impl MenuDocument {
                 name: "Ensaladas".into(),
                 note: String::new(),
                 products: vec![
-                    p(
-                        "Ensalada del Jardín",
-                        "Brotes tiernos, tomate cherry, aguacate y vinagreta de cítricos",
-                        "11,50",
-                        &[Mustard],
+                    with_diet(
+                        p(
+                            "Ensalada del Jardín",
+                            "Brotes tiernos, tomate cherry, aguacate y vinagreta de cítricos",
+                            "11,50",
+                            &[Mustard],
+                        ),
+                        Diet::Vegan,
                     ),
-                    p(
-                        "Burrata con tomate rosa",
-                        "Pesto de albahaca y piñones tostados",
-                        "13,90",
-                        &[Dairy, TreeNuts],
+                    with_diet(
+                        p(
+                            "Burrata con tomate rosa",
+                            "Pesto de albahaca y piñones tostados",
+                            "13,90",
+                            &[Dairy, TreeNuts],
+                        ),
+                        Diet::Vegetarian,
                     ),
                 ],
             },
@@ -317,6 +358,13 @@ mod tests {
         assert!(doc.used_allergens().contains(&Allergen::Fish));
         doc.toggle_allergen(s, p, Allergen::Fish);
         assert!(doc.used_allergens().is_empty());
+        doc.toggle_diet(s, p, Diet::Vegetarian);
+        assert_eq!(doc.sections[s].products[p].diet, Some(Diet::Vegetarian));
+        doc.toggle_diet(s, p, Diet::Vegan);
+        assert_eq!(doc.sections[s].products[p].diet, Some(Diet::Vegan));
+        assert!(doc.used_diets().contains(&Diet::Vegan));
+        doc.toggle_diet(s, p, Diet::Vegan);
+        assert!(doc.used_diets().is_empty());
         assert!(doc.move_section(1, Direction::Up));
         assert!(!doc.move_section(0, Direction::Up));
         assert!(doc.remove_section(0));
@@ -333,6 +381,11 @@ mod tests {
         let partial: MenuDocument = serde_json::from_str(r#"{"header":{"title":"X"}}"#).unwrap();
         assert_eq!(partial.header.title, "X");
         assert!(partial.style.show_allergen_legend);
+        assert!(partial.style.show_diet_icons);
+        // Dishes saved before diet labels existed load without one.
+        let old_dish: Product =
+            serde_json::from_str(r#"{"name":"X","allergens":["fish"]}"#).unwrap();
+        assert_eq!(old_dish.diet, None);
         // Documents saved before the rename still load.
         let old: MenuDocument =
             serde_json::from_str(r#"{"header":{"logo":{"kind":"builtin"}}}"#).unwrap();

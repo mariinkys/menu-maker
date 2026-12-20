@@ -204,6 +204,7 @@ impl Controller {
         let ui = self.ui();
         let catalog = ui.global::<Catalog>();
         catalog.set_font_families(convert::string_model(self.fonts().families()));
+        catalog.set_diet_icons(convert::diet_icons());
         about::fill(&ui);
         #[cfg(windows)]
         self.init_updates();
@@ -439,6 +440,15 @@ impl Controller {
                     allergen = ai + 1,
                     "allergen toggled"
                 );
+                c.changed(true);
+            }
+        });
+        on!(on_diet_toggle, |c, si: i32, pi: i32, di: i32| {
+            if c.editor
+                .borrow_mut()
+                .toggle_diet(si as usize, pi as usize, di as usize)
+            {
+                debug!(section = si, dish = pi, diet = di, "diet toggled");
                 c.changed(true);
             }
         });

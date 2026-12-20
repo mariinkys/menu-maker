@@ -920,3 +920,19 @@ msgstr ""
 #: ui/update-dialog.slint:136
 msgid "Update and restart"
 msgstr ""
+
+#: ui/state.slint
+msgid "Vegetarian"
+msgstr ""
+
+#: ui/state.slint
+msgid "Vegan"
+msgstr ""
+
+#: ui/content-panel.slint
+msgid "Diet"
+msgstr ""
+
+#: ui/design-panel.slint
+msgid "Vegetarian and vegan icons"
+msgstr ""

@@ -293,6 +293,27 @@ mod tests {
     }
 
     #[test]
+    fn diet_icons_can_be_hidden() {
+        let mut doc = MenuDocument::sample();
+        let Some(shown) = layout_for(&doc) else {
+            return;
+        };
+        let has_icons = |l: &PageLayout| l.ops.iter().any(|op| matches!(op, DrawOp::Path { .. }));
+        let has_label = |l: &PageLayout| {
+            l.ops
+                .iter()
+                .any(|op| matches!(op, DrawOp::Text { text, .. } if text == "Vegano"))
+        };
+        assert!(has_icons(&shown) && has_label(&shown));
+
+        doc.style.show_diet_icons = false;
+        let Some(hidden) = layout_for(&doc) else {
+            return;
+        };
+        assert!(!has_icons(&hidden) && !has_label(&hidden));
+    }
+
+    #[test]
     fn huge_menu_is_scaled_down_to_fit() {
         let mut doc = MenuDocument::sample();
         let extra = doc.sections.clone();

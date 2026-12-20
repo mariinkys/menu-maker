@@ -1,7 +1,7 @@
 //! The document being edited plus view-only state (which sections and
 //! dishes are expanded). Every structural operation keeps both in sync.
 
-use menu_core::domain::{Allergen, Direction, MenuDocument};
+use menu_core::domain::{Allergen, Diet, Direction, MenuDocument};
 
 pub struct EditorState {
     pub doc: MenuDocument,
@@ -137,6 +137,10 @@ impl EditorState {
 
     pub fn toggle_allergen(&mut self, si: usize, pi: usize, index: usize) -> bool {
         Allergen::from_index(index).is_some_and(|a| self.doc.toggle_allergen(si, pi, a))
+    }
+
+    pub fn toggle_diet(&mut self, si: usize, pi: usize, index: usize) -> bool {
+        Diet::from_index(index).is_some_and(|d| self.doc.toggle_diet(si, pi, d))
     }
 }
 

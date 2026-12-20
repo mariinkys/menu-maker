@@ -439,6 +439,9 @@ pub struct MenuStyle {
     pub prices: PriceStyle,
     pub allergens: AllergenDisplay,
     pub show_allergen_legend: bool,
+    /// Vegetarian / vegan icons next to dishes and in the legend. Hiding
+    /// them keeps the labels on the dishes.
+    pub show_diet_icons: bool,
     /// Language of the printed allergen legend.
     pub legend_language: Language,
     /// Small accent line under each section title.
@@ -457,6 +460,7 @@ impl Default for MenuStyle {
             prices: PriceStyle::default(),
             allergens: AllergenDisplay::default(),
             show_allergen_legend: true,
+            show_diet_icons: true,
             legend_language: Language::Es,
             section_dividers: true,
             fit: FitOptions::default(),

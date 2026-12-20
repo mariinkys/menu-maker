@@ -4,7 +4,7 @@
 //! page and y growing downwards. Renderers only need to translate these
 //! primitives; they make no layout decisions of their own.
 
-use crate::domain::{Rgb, TextRole};
+use crate::domain::{PathCmd, Rgb, TextRole};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DrawOp {
@@ -41,6 +41,13 @@ pub enum DrawOp {
         width: f32,
         height: f32,
     },
+    /// Free-form vector shape (diet icons): filled, or stroked with round
+    /// caps and joins when `stroke` is set.
+    Path {
+        commands: Vec<PathCmd>,
+        color: Rgb,
+        stroke: Option<f32>,
+    },
 }
 
 impl DrawOp {
@@ -63,6 +70,11 @@ impl DrawOp {
             DrawOp::Logo { x, y, .. } => {
                 *x += dx;
                 *y += dy;
+            }
+            DrawOp::Path { commands, .. } => {
+                for cmd in commands.iter_mut() {
+                    *cmd = cmd.map(|x, y| (x + dx, y + dy));
+                }
             }
         }
         self
